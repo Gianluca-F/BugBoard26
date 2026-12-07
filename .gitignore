@@ -1,0 +1,66 @@
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment files
+.env
+.env.local
+.env..local
+
+# Angular build / cache files
+/dist/
+/tmp/
+/out-tsc/
+/bazel-out/
+/client/.angular/cache/
+/client/.angular/config.json
+.sass-cache/
+/connect.lock
+/typings/
+
+# VSCode
+/.vscode/
+
+# Other IDEs / editors
+.history/
+.idea/
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+*.suo
+.#tvs
+*.njsproj
+*.sln
+
+# OS generated files
+Thumbs.db
+.DS_Store
+
+# Logs and output
+logs/
+.log
+
+# Uploads directory
+**/uploads/
+!.gitkeep
+
+# Test coverage reports
+coverage/
+
+# Others
+*.tgz
+*.png
+*.jpg
+*.jpeg
+
+Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
