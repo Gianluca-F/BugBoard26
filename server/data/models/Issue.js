@@ -42,7 +42,13 @@ export function createModel(database) {
     },
     pathImg: {
       type: DataTypes.STRING,
-      allowNull: true
+      allowNull: true,
+      unique: true
+    },
+    version: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0
     }
   });
 }   
