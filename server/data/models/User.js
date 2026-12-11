@@ -4,7 +4,7 @@ import bcrypt from 'bcrypt';
 import { RoleType } from '../enums/RoleType.js';
 
 export function createModel(database) {
-  database.define('User', {
+  const User = database.define('User', {
     id: {
       type: DataTypes.UUID,
       defaultValue: DataTypes.UUIDV4,
