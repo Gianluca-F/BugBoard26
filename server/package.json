@@ -1,22 +1,51 @@
 {
-  "name": "server",
+  "name": "bugboard26-server",
   "version": "1.0.0",
-  "description": "tmp",
+  "private": true,
+  "description": "Backend for BugBoard26, a bug tracking application.",
   "main": "index.js",
   "scripts": {
+    "start": "nodemon index.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
+  "engines": {
+    "node": ">= 26.0.0",
+    "npm": ">= 11.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Gianluca-F/BugBoard26"
+  },
   "keywords": [],
-  "author": "",
+  "contributors": [
+    {
+      "name": "Gianluca Fiorentino",
+      "email": "gianlu.fiorentino@studenti.unina.it",
+      "url": "https://github.com/Gianluca-F/"
+    },
+    {
+      "name": "Luigi Dota",
+      "email": "lui.dota@studenti.unina.it",
+      "url": "https://github.com/Lagiacrus3083/"
+    }
+  ],
   "license": "ISC",
   "type": "module",
   "dependencies": {
     "bcrypt": "^6.0.0",
+    "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "^1.12.1",
+    "multer": "^2.5.0",
     "pg": "^8.23.1",
     "pg-hstore": "^2.3.4",
-    "sequelize": "^6.37.8"
+    "sanitize-html": "^2.18.2",
+    "sequelize": "^6.37.8",
+    "swagger-jsdoc": "^6.3.0",
+    "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"
