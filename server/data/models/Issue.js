@@ -44,15 +44,10 @@ export function createModel(database) {
       type: DataTypes.STRING,
       allowNull: true,
       unique: true
-    },
-    version: {
-      type: DataTypes.INTEGER,
-      allowNull: false,
-      defaultValue: 0
     }
   }, {
     // Optimistic locking: every save() increments version and fails with
     // SequelizeOptimisticLockError if another user saved the issue in the meantime
-    version: true
+    version: true // This is the name of the version attribute (defaults to 'version')
   });
 }   

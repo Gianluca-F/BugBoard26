@@ -1,14 +1,21 @@
 import { Op } from 'sequelize';
-import fs from 'fs/promises';
-import path from 'path';
 
 import { database, Issue, User } from '../data/Database.js';
 import { IssuePriority } from '../data/enums/IssuePriority.js';
 import { IssueStatus } from '../data/enums/IssueStatus.js';
 import { IssueType } from '../data/enums/IssueType.js';
 import { RoleType } from '../data/enums/RoleType.js';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { toUserSummaryDTO } from '../dto/UserDTO.js';
+import { deleteImage } from '../utils/FileUtils.js';
+import { toHttpError } from '../utils/HttpErrorUtils.js';
+import {
+  ensureValidId,
+  escapeLikePattern,
+  hasValue,
+  normalizeText,
+  parseEnumList,
+  parseEnumValue,
+} from '../utils/ValidationUtils.js';
 
 // Finished issues: in the list they always come after the open ones, whatever their priority
 const CLOSED_STATUSES = [IssueStatus.DONE, IssueStatus.REJECTED];
@@ -80,7 +87,7 @@ export class IssueController {
   /* ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
 
   static async getIssueById(id) {
-    ensureValidId(id);
+    ensureValidId(id, 'issue');
 
     const issue = await Issue.findByPk(id, { include: ISSUE_INCLUDE });
     if (!issue) {
@@ -93,7 +100,7 @@ export class IssueController {
   /* ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
 
   static async createIssue(issueData = {}, userId) {
-    const { pathImg } = issueData;
+    const pathImg = issueData.pathImg;
 
     try {
       const title = normalizeText(issueData.title);
@@ -122,7 +129,7 @@ export class IssueController {
     } catch (err) {
       // The image has already been saved by the upload middleware: remove it
       await deleteImage(pathImg);
-      throw toHttpError(err, 'An unexpected error occurred while creating the issue');
+      throw toIssueHttpError(err, 'An unexpected error occurred while creating the issue');
     }
   }
 
@@ -132,7 +139,7 @@ export class IssueController {
     const { pathImg } = issueData;
 
     try {
-      ensureValidId(id);
+      ensureValidId(id, 'issue');
 
       // Optimistic locking: the client sends the version it has read
       const version = Number(issueData.version);
@@ -165,7 +172,7 @@ export class IssueController {
       }
 
       if (issue.version !== version) {
-        throw { status: 409, message: 'The issue has been modified by another user' };
+        throw { status: 409, message: 'The issue has been modified by another user in the meantime' };
       }
 
       // The constraint is checked on the final state: the request may change only the type or only the status
@@ -186,7 +193,7 @@ export class IssueController {
       return await IssueController.getIssueById(issue.id);
     } catch (err) {
       await deleteImage(pathImg);
-      throw toHttpError(err, 'An unexpected error occurred while updating the issue');
+      throw toIssueHttpError(err, 'An unexpected error occurred while updating the issue');
     }
   }
 
@@ -195,7 +202,7 @@ export class IssueController {
   // Only the Developer who reported the issue, or an Admin, can delete it
   static async deleteIssue(id, userId, userRole) {
     try {
-      ensureValidId(id);
+      ensureValidId(id, 'issue');
 
       const issue = await Issue.findByPk(id);
       if (!issue) {
@@ -212,13 +219,13 @@ export class IssueController {
       // Delete the image only after the database delete succeeds
       await deleteImage(issue.pathImg);
     } catch (err) {
-      throw toHttpError(err, 'An unexpected error occurred while deleting the issue');
+      throw toIssueHttpError(err, 'An unexpected error occurred while deleting the issue');
     }
   }
 }
 
 /* ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
-/* Helpers                                                                    */
+/* Helpers                                                                   */
 /* ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
 
 // Data Transfer Object: the shape of an issue in the API responses, independent of the model
@@ -234,14 +241,9 @@ function toIssueDTO(issue) {
     version: issue.version,
     createdAt: issue.createdAt,
     updatedAt: issue.updatedAt,
-    reporter: toUserDTO(issue.reporter),
-    updater: toUserDTO(issue.updater),
+    reporter: toUserSummaryDTO(issue.reporter),
+    updater: toUserSummaryDTO(issue.updater),
   };
-}
-
-function toUserDTO(user) {
-  if (!user) return null;
-  return { id: user.id, name: user.name, surname: user.surname };
 }
 
 function buildOrder(sortBy, sortDirection) {
@@ -268,68 +270,7 @@ function buildOrder(sortBy, sortDirection) {
   return [closedLast, ...main, ['id', 'ASC']];
 }
 
-function ensureValidId(id) {
-  if (!UUID_REGEX.test(id ?? '')) {
-    throw { status: 400, message: 'Invalid issue ID' };
-  }
-}
-
-function hasValue(value) {
-  return value !== undefined && value !== null && value !== '';
-}
-
-// Trimmed string, or undefined if the value is not a string (e.g. a number sent in the JSON)
-function normalizeText(value) {
-  return typeof value === 'string' ? value.trim() : undefined;
-}
-
-function parseEnumValue(value, enumObject, fieldName) {
-  const normalized = String(value).trim().toUpperCase();
-  const allowed = Object.values(enumObject);
-  if (!allowed.includes(normalized)) {
-    throw { status: 400, message: `Invalid ${fieldName}: allowed values are ${allowed.join(', ')}` };
-  }
-  return normalized;
-}
-
-// Accepts "A,B" or a repeated query parameter (?status=A&status=B, which Express turns into an array)
-function parseEnumList(value, enumObject, fieldName) {
-  if (!hasValue(value)) return undefined;
-  const values = String(value).split(',').filter(item => item.trim() !== '');
-  return values.length > 0
-    ? values.map(item => parseEnumValue(item, enumObject, fieldName))
-    : undefined;
-}
-
-// % and _ are wildcards in LIKE: escape them so they are searched as plain characters
-function escapeLikePattern(text) {
-  return text.replace(/[\\%_]/g, '\\$&');
-}
-
-async function deleteImage(pathImg) {
-  if (!pathImg) return;
-  const filePath = path.join(process.cwd(), pathImg);
-  try {
-    await fs.unlink(filePath);
-  } catch (fsErr) {
-    console.error(`Failed to delete file ${filePath}:`, fsErr);
-  }
-}
-
-// Turns any error into one the errorHandler can send, without exposing database details
-function toHttpError(err, fallbackMessage) {
-  if (err.status) {
-    return err; // Already an HTTP error thrown on purpose
-  }
-  if (err.name === 'SequelizeValidationError' || err.name === 'SequelizeUniqueConstraintError') {
-    return { status: 400, message: err.errors?.map(e => e.message).join(', ') || 'Invalid issue data' };
-  }
-  if (err.name === 'SequelizeOptimisticLockError') {
-    return { status: 409, message: 'The issue has been modified by another user' };
-  }
-  if (err.name === 'SequelizeForeignKeyConstraintError') {
-    return { status: 400, message: 'User not found' };
-  }
-  console.error(err);
-  return { status: 500, message: fallbackMessage };
+// The only foreign keys of an issue point to users (reporter and updater)
+function toIssueHttpError(err, fallbackMessage) {
+  return toHttpError(err, { entity: 'issue', fallbackMessage, foreignKeyMessage: 'User not found' });
 }
