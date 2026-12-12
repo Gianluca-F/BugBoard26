@@ -50,5 +50,9 @@ export function createModel(database) {
       allowNull: false,
       defaultValue: 0
     }
+  }, {
+    // Optimistic locking: every save() increments version and fails with
+    // SequelizeOptimisticLockError if another user saved the issue in the meantime
+    version: true
   });
 }   

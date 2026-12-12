@@ -17,3 +17,17 @@ export function authenticateToken(req, res, next) {
     next();
   });
 }
+
+/**
+ * Lets the request through only if the authenticated user has one of the given roles.
+ * Must be used after authenticateToken, which sets req.user.
+ * Example: authorizeRoles(RoleType.DEVELOPER, RoleType.ADMIN)
+ */
+export function authorizeRoles(...allowedRoles) {
+  return (req, res, next) => {
+    if (!allowedRoles.includes(req.user?.role)) {
+      return next({ status: 403, message: 'Forbidden' });
+    }
+    next();
+  };
+}
