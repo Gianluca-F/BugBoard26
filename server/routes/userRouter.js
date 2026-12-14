@@ -75,7 +75,7 @@ userRouter.put('/me/password', async (req, res, next) => {
  *   get:
  *     summary: List users
  *     description: >
- *       Returns the users with optional keyword search, filters and pagination, sorted by
+ *       Returns the users with optional filters and pagination, sorted by role,
  *       surname and name. The role filter accepts a single value or a comma-separated list
  *       (e.g. `?role=DEVELOPER,ADMIN`). Available to Admins only.
  *     tags: [Users]

@@ -196,7 +196,7 @@ issueRouter.get('/:issueId', async (req, res, next) => {
  *       403:
  *         $ref: '#/components/responses/Forbidden'
  *       413:
- *         description: Image larger than 5MB
+ *         description: Image larger than 20MB
  *         content:
  *           application/json:
  *             schema:

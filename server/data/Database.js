@@ -9,7 +9,7 @@ export const database = new Sequelize(process.env.DB_CONNECTION_URI, {
   dialect: process.env.DIALECT || "postgres",
 });
 
-// // create models
+// create models
 createUserModel(database);
 createIssueModel(database);
 createCommentModel(database);
