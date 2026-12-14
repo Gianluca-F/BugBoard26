@@ -15,6 +15,15 @@ export function normalizeText(value) {
   return typeof value === 'string' ? value.trim() : undefined;
 }
 
+// Query parameters are strings: accepts only "true" or "false"
+export function parseBoolean(value, fieldName) {
+  if (!hasValue(value)) return undefined;
+  const normalized = String(value).trim().toLowerCase();
+  if (normalized === 'true') return true;
+  if (normalized === 'false') return false;
+  throw { status: 400, message: `Invalid ${fieldName}: allowed values are true, false` };
+}
+
 // % and _ are wildcards in LIKE: escape them so they are searched as plain characters
 export function escapeLikePattern(text) {
   return text.replace(/[\\%_]/g, '\\$&');

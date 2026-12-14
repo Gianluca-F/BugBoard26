@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 
 import { authenticationRouter } from './routes/authenticationRouter.js';
 import { issueRouter } from './routes/issueRouter.js';
+import { userRouter } from './routes/userRouter.js';
 import { apiDocsRouter } from './utils/swaggerUI.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { authenticateToken } from './middlewares/authorization.js';
@@ -44,6 +45,7 @@ app.use('/api/auth', authenticationRouter);
 
 app.use(authenticateToken); // Tutte le rotte successive richiedono autenticazione
 app.use('/api/issues', issueRouter);
+app.use('/api/users', userRouter);
 
 // Middleware per gestire gli errori
 app.use(errorHandler);
