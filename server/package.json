@@ -42,7 +42,6 @@
     "multer": "^2.5.0",
     "pg": "^8.23.1",
     "pg-hstore": "^2.3.4",
-    "sanitize-html": "^2.18.2",
     "sequelize": "^6.37.8",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1"

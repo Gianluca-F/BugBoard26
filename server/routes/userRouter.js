@@ -83,11 +83,6 @@ userRouter.put('/me/password', async (req, res, next) => {
  *       - bearerAuth: []
  *     parameters:
  *       - in: query
- *         name: search
- *         schema:
- *           type: string
- *         description: Keyword searched in name, surname and email (case insensitive)
- *       - in: query
  *         name: role
  *         schema:
  *           type: string

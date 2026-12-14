@@ -236,7 +236,7 @@ issueRouter.get('/:issueId', async (req, res, next) => {
  */
 issueRouter.post('/', canEditIssues, uploadImage, async (req, res, next) => {
   try {
-    const body = req.body ?? {}; // Express 5 leaves req.body undefined when the request has no body
+    const body = req.body ?? {};
     const issueData = {
       title: body.title,
       description: body.description,
@@ -303,7 +303,7 @@ issueRouter.post('/', canEditIssues, uploadImage, async (req, res, next) => {
  *             schema:
  *               $ref: '#/components/schemas/Error'
  *       413:
- *         description: Image larger than 5MB
+ *         description: Image larger than 20MB
  *         content:
  *           application/json:
  *             schema:

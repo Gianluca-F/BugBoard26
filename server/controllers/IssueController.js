@@ -7,7 +7,6 @@ import { IssueType } from '../data/enums/IssueType.js';
 import { RoleType } from '../data/enums/RoleType.js';
 import { toUserSummaryDTO } from '../dto/UserDTO.js';
 import { deleteImage } from '../utils/FileUtils.js';
-import { toHttpError } from '../utils/HttpErrorUtils.js';
 import {
   ensureValidId,
   escapeLikePattern,
@@ -22,6 +21,10 @@ const CLOSED_STATUSES = [IssueStatus.DONE, IssueStatus.REJECTED];
 
 // Integrity constraint "Rejected Issue": only these types can be REJECTED
 const REJECTABLE_TYPES = [IssueType.FEATURE, IssueType.QUESTION];
+
+// Same limits as the model: checked here so the client gets a clear message instead of a Sequelize one
+const TITLE_LENGTH = { min: 2, max: 100 };
+const DESCRIPTION_LENGTH = { min: 2, max: 500 };
 
 const SORTABLE_FIELDS = ['priority', 'status', 'type', 'title', 'createdAt', 'updatedAt'];
 
@@ -111,8 +114,8 @@ export class IssueController {
       }
 
       const newIssue = {
-        title,
-        description,
+        title: validateLength(title, 'title', TITLE_LENGTH),
+        description: validateLength(description, 'description', DESCRIPTION_LENGTH),
         status: IssueStatus.TODO, // New issues always start as TODO, whatever the client sends
         reportedBy: userId,
         updatedBy: userId,        // On creation the last updater is the reporter
@@ -124,12 +127,13 @@ export class IssueController {
       if (pathImg) newIssue.pathImg = pathImg;
 
       const issue = await Issue.create(newIssue);
+      await issue.reload({ include: ISSUE_INCLUDE }); // Loads reporter and updater for the response
 
-      return await IssueController.getIssueById(issue.id);
+      return toIssueDTO(issue);
     } catch (err) {
       // The image has already been saved by the upload middleware: remove it
       await deleteImage(pathImg);
-      throw toIssueHttpError(err, 'An unexpected error occurred while creating the issue');
+      throw err;
     }
   }
 
@@ -152,10 +156,12 @@ export class IssueController {
       if (issueData.title !== undefined) {
         changes.title = normalizeText(issueData.title);
         if (!changes.title) throw { status: 400, message: 'Title cannot be empty' };
+        validateLength(changes.title, 'title', TITLE_LENGTH);
       }
       if (issueData.description !== undefined) {
         changes.description = normalizeText(issueData.description);
         if (!changes.description) throw { status: 400, message: 'Description cannot be empty' };
+        validateLength(changes.description, 'description', DESCRIPTION_LENGTH);
       }
       if (hasValue(issueData.priority)) changes.priority = parseEnumValue(issueData.priority, IssuePriority, 'priority');
       if (hasValue(issueData.type)) changes.type = parseEnumValue(issueData.type, IssueType, 'type');
@@ -190,10 +196,13 @@ export class IssueController {
       // Delete the old image only after the database update succeeds
       await deleteImage(previousImage);
 
-      return await IssueController.getIssueById(issue.id);
+      await issue.reload({ include: ISSUE_INCLUDE }); // Loads the new updater for the response
+
+      return toIssueDTO(issue);
     } catch (err) {
+      // The new image has already been saved by the upload middleware: remove it
       await deleteImage(pathImg);
-      throw toIssueHttpError(err, 'An unexpected error occurred while updating the issue');
+      throw err;
     }
   }
 
@@ -201,26 +210,22 @@ export class IssueController {
 
   // Only the Developer who reported the issue, or an Admin, can delete it
   static async deleteIssue(id, userId, userRole) {
-    try {
-      ensureValidId(id, 'issue');
+    ensureValidId(id, 'issue');
 
-      const issue = await Issue.findByPk(id);
-      if (!issue) {
-        throw { status: 404, message: 'Issue not found' };
-      }
-
-      if (userRole !== RoleType.ADMIN && issue.reportedBy !== userId) {
-        throw { status: 403, message: 'Only the reporter of the issue or an admin can delete it' };
-      }
-
-      // The comments of the issue are deleted by the database (ON DELETE CASCADE)
-      await issue.destroy();
-
-      // Delete the image only after the database delete succeeds
-      await deleteImage(issue.pathImg);
-    } catch (err) {
-      throw toIssueHttpError(err, 'An unexpected error occurred while deleting the issue');
+    const issue = await Issue.findByPk(id);
+    if (!issue) {
+      throw { status: 404, message: 'Issue not found' };
     }
+
+    if (userRole !== RoleType.ADMIN && issue.reportedBy !== userId) {
+      throw { status: 403, message: 'Only the reporter of the issue or an admin can delete it' };
+    }
+
+    // The comments of the issue are deleted by the database (ON DELETE CASCADE)
+    await issue.destroy();
+
+    // Delete the image only after the database delete succeeds
+    await deleteImage(issue.pathImg);
   }
 }
 
@@ -246,6 +251,13 @@ function toIssueDTO(issue) {
   };
 }
 
+function validateLength(value, fieldName, { min, max }) {
+  if (value.length < min || value.length > max) {
+    throw { status: 400, message: `The ${fieldName} must be between ${min} and ${max} characters` };
+  }
+  return value;
+}
+
 function buildOrder(sortBy, sortDirection) {
   // Open issues first, then the closed ones (the status values are constants, not user input)
   const closedStatuses = CLOSED_STATUSES.map(status => `'${status}'`).join(', ');
@@ -268,9 +280,4 @@ function buildOrder(sortBy, sortDirection) {
 
   // id as last criterion makes the order stable, so pages never overlap
   return [closedLast, ...main, ['id', 'ASC']];
-}
-
-// The only foreign keys of an issue point to users (reporter and updater)
-function toIssueHttpError(err, fallbackMessage) {
-  return toHttpError(err, { entity: 'issue', fallbackMessage, foreignKeyMessage: 'User not found' });
 }

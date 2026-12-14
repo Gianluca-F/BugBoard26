@@ -3,7 +3,6 @@ import { Op } from 'sequelize';
 import { database, User } from '../data/Database.js';
 import { RoleType } from '../data/enums/RoleType.js';
 import { toUserDTO } from '../dto/UserDTO.js';
-import { toHttpError } from '../utils/HttpErrorUtils.js';
 import {
   ensureValidId,
   hasValue,
@@ -67,113 +66,112 @@ export class UserController {
 
   // Only an Admin can create users (checked by the router): the creator is always an Admin
   static async createUser(userData = {}, creatorId) {
-    try {
-      const name = normalizeText(userData.name);
-      const surname = normalizeText(userData.surname);
-      const email = normalizeText(userData.email);
-      const password = userData.password;
+    const name = normalizeText(userData.name);
+    const surname = normalizeText(userData.surname);
+    const email = normalizeText(userData.email);
+    const password = userData.password;
 
-      if (!name || !surname || !email || !hasValue(password)) {
-        throw { status: 400, message: 'Name, surname, email and password are required' };
-      }
-
-      const newUser = {
-        name: validateName(name, 'name'),
-        surname: validateName(surname, 'surname'),
-        email,
-        password: validatePassword(password),
-        createdBy: creatorId,
-      };
-
-      // Optional field: when missing, the model default applies (DEVELOPER)
-      if (hasValue(userData.role)) newUser.role = parseEnumValue(userData.role, RoleType, 'role');
-
-      const user = await User.create(newUser);
-
-      return toUserDTO(user);
-    } catch (err) {
-      throw toUserHttpError(err, 'An unexpected error occurred while creating the user');
+    if (!name || !surname || !email || !hasValue(password)) {
+      throw { status: 400, message: 'Name, surname, email and password are required' };
     }
+
+    const newUser = {
+      name: validateName(name, 'name'),
+      surname: validateName(surname, 'surname'),
+      email,
+      password: validatePassword(password),
+      createdBy: creatorId,
+    };
+
+    // Optional field: when missing, the model default applies (DEVELOPER)
+    if (hasValue(userData.role)) newUser.role = parseEnumValue(userData.role, RoleType, 'role');
+
+    let user;
+    try {
+      user = await User.create(newUser);
+    } catch (err) {
+      if (err.name === 'SequelizeValidationError') {
+        throw { status: 400, message: 'Invalid email' };
+      }
+      if (err.name === 'SequelizeUniqueConstraintError') {
+        throw { status: 409, message: 'A user with this email already exists' };
+      }
+      throw err;
+    }
+
+    return toUserDTO(user);
   }
 
   /* ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
 
   // Deactivates (or reactivates) a user: users are never deleted, so their issues and comments stay valid
   static async updateUser(id, userData = {}) {
-    try {
-      ensureValidId(id, 'user');
+    ensureValidId(id, 'user');
 
-      const { active } = userData;
-      if (typeof active !== 'boolean') {
-        throw { status: 400, message: 'The active field is required and must be a boolean' };
+    const { active } = userData;
+    if (typeof active !== 'boolean') {
+      throw { status: 400, message: 'The active field is required and must be a boolean' };
+    }
+
+    return await database.transaction(async (transaction) => {
+      const user = await User.findByPk(id, { transaction });
+      if (!user) {
+        throw { status: 404, message: 'User not found' };
       }
 
-      return await database.transaction(async (transaction) => {
-        const user = await User.findByPk(id, { transaction });
-        if (!user) {
-          throw { status: 404, message: 'User not found' };
+      // Integrity constraint "Admin attivo": at least one Admin must remain active
+      if (!active && user.role === RoleType.ADMIN) {
+        // The active Admins are locked (always in the same order, so no deadlock): two concurrent
+        // deactivations of the last two Admins cannot both pass the check
+        const activeAdmins = await User.findAll({
+          where: { role: RoleType.ADMIN, active: true },
+          attributes: ['id'],
+          order: [['id', 'ASC']],
+          lock: transaction.LOCK.UPDATE,
+          transaction,
+        });
+
+        const isActiveAdmin = activeAdmins.some(admin => admin.id === user.id);
+        if (isActiveAdmin && activeAdmins.length <= 1) {
+          throw { status: 400, message: 'At least one admin must remain active' };
         }
+      }
 
-        // Integrity constraint "Admin attivo": at least one Admin must remain active
-        if (!active && user.role === RoleType.ADMIN) {
-          // The active Admins are locked (always in the same order, so no deadlock): two concurrent
-          // deactivations of the last two Admins cannot both pass the check
-          const activeAdmins = await User.findAll({
-            where: { role: RoleType.ADMIN, active: true },
-            attributes: ['id'],
-            order: [['id', 'ASC']],
-            lock: transaction.LOCK.UPDATE,
-            transaction,
-          });
+      user.active = active;
+      await user.save({ transaction });
 
-          const isActiveAdmin = activeAdmins.some(admin => admin.id === user.id);
-          if (isActiveAdmin && activeAdmins.length <= 1) {
-            throw { status: 400, message: 'At least one admin must remain active' };
-          }
-        }
-
-        user.active = active;
-        await user.save({ transaction });
-
-        return toUserDTO(user);
-      });
-    } catch (err) {
-      throw toUserHttpError(err, 'An unexpected error occurred while updating the user');
-    }
+      return toUserDTO(user);
+    });
   }
 
   /* ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
 
   static async changePassword(userId, { currentPassword, newPassword } = {}) {
-    try {
-      if (!hasValue(currentPassword) || !hasValue(newPassword)) {
-        throw { status: 400, message: 'Current password and new password are required' };
-      }
-
-      // The default scope hides the password: load it explicitly to compare the hash
-      const user = await User.scope('withPassword').findByPk(userId);
-      if (!user) {
-        throw { status: 404, message: 'User not found' };
-      }
-
-      if (!user.active) {
-        throw { status: 403, message: 'Account deactivated' };
-      }
-
-      // 400 and not 401: the front-end interceptor would treat a 401 as an expired session
-      if (typeof currentPassword !== 'string' || !(await user.checkPassword(currentPassword))) {
-        throw { status: 400, message: 'Current password is incorrect' };
-      }
-
-      if (currentPassword === newPassword) {
-        throw { status: 400, message: 'The new password must be different from the current one' };
-      }
-
-      user.password = validatePassword(newPassword); // Hashed by the model setter
-      await user.save();
-    } catch (err) {
-      throw toUserHttpError(err, 'An unexpected error occurred while changing the password');
+    if (!hasValue(currentPassword) || !hasValue(newPassword)) {
+      throw { status: 400, message: 'Current password and new password are required' };
     }
+
+    // The default scope hides the password: load it explicitly to compare the hash
+    const user = await User.scope('withPassword').findByPk(userId);
+    if (!user) {
+      throw { status: 404, message: 'User not found' };
+    }
+
+    if (!user.active) {
+      throw { status: 403, message: 'Account deactivated' };
+    }
+
+    // 400 and not 401: the front-end interceptor would treat a 401 as an expired session
+    if (typeof currentPassword !== 'string' || !(await user.checkPassword(currentPassword))) {
+      throw { status: 400, message: 'Current password is incorrect' };
+    }
+
+    if (currentPassword === newPassword) {
+      throw { status: 400, message: 'The new password must be different from the current one' };
+    }
+
+    user.password = validatePassword(newPassword); // Hashed by the model setter
+    await user.save();
   }
 }
 
@@ -203,17 +201,4 @@ function validatePassword(password) {
     throw { status: 400, message: `The password cannot be longer than ${PASSWORD_MAX_BYTES} bytes` };
   }
   return password;
-}
-
-function toUserHttpError(err, fallbackMessage) {
-  // Integrity constraint "Unicità email"
-  if (err.name === 'SequelizeUniqueConstraintError') {
-    return { status: 409, message: 'A user with this email already exists' };
-  }
-  // Name and surname are checked above, so a model validation error can only come from the email
-  if (err.name === 'SequelizeValidationError' && err.errors?.some(e => e.path === 'email')) {
-    return { status: 400, message: 'Invalid email' };
-  }
-  // The only foreign key of a user points to its creator
-  return toHttpError(err, { entity: 'user', fallbackMessage, foreignKeyMessage: 'User not found' });
 }

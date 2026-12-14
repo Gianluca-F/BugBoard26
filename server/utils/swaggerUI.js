@@ -91,4 +91,4 @@ const swaggerSpec = swaggerJSDoc({
 
 export const apiDocsRouter = express.Router();
 
-apiDocsRouter.use('/api-docs', swaggerUI.serve, swaggerUI.setup(swaggerSpec));
+apiDocsRouter.use('/api-docs', swaggerUI.serve, swaggerUI.setup(swaggerSpec, { swaggerOptions: { tagsSorter: 'alpha' } }));
