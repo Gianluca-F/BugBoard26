@@ -5,7 +5,7 @@ import { IssuePriority } from '../data/enums/IssuePriority.js';
 import { IssueStatus } from '../data/enums/IssueStatus.js';
 import { IssueType } from '../data/enums/IssueType.js';
 import { RoleType } from '../data/enums/RoleType.js';
-import { toUserSummaryDTO } from '../dto/UserDTO.js';
+import { toIssueDTO } from '../dto/IssueDTO.js';
 import { deleteImage } from '../utils/FileUtils.js';
 import {
   ensureValidId,
@@ -14,6 +14,7 @@ import {
   normalizeText,
   parseEnumList,
   parseEnumValue,
+  validateLength,
 } from '../utils/ValidationUtils.js';
 
 // Finished issues: in the list they always come after the open ones, whatever their priority
@@ -232,31 +233,6 @@ export class IssueController {
 /* ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
 /* Helpers                                                                   */
 /* ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
-
-// Data Transfer Object: the shape of an issue in the API responses, independent of the model
-function toIssueDTO(issue) {
-  return {
-    id: issue.id,
-    title: issue.title,
-    description: issue.description,
-    priority: issue.priority,
-    status: issue.status,
-    type: issue.type,
-    pathImg: issue.pathImg,
-    version: issue.version,
-    createdAt: issue.createdAt,
-    updatedAt: issue.updatedAt,
-    reporter: toUserSummaryDTO(issue.reporter),
-    updater: toUserSummaryDTO(issue.updater),
-  };
-}
-
-function validateLength(value, fieldName, { min, max }) {
-  if (value.length < min || value.length > max) {
-    throw { status: 400, message: `The ${fieldName} must be between ${min} and ${max} characters` };
-  }
-  return value;
-}
 
 function buildOrder(sortBy, sortDirection) {
   // Open issues first, then the closed ones (the status values are constants, not user input)

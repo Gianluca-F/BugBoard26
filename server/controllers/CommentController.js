@@ -1,5 +1,5 @@
 import { Comment, Issue, User } from '../data/Database.js';
-import { toUserSummaryDTO } from '../dto/UserDTO.js';
+import { toCommentDTO } from '../dto/CommentDTO.js';
 import { ensureValidId, normalizeText } from '../utils/ValidationUtils.js';
 
 const MAX_CONTENT_LENGTH = 500;
@@ -85,13 +85,4 @@ async function ensureIssueExists(issueId) {
   if (!issue) {
     throw { status: 404, message: 'Issue not found' };
   }
-}
-
-function toCommentDTO(comment) {
-  return {
-    id: comment.id,
-    content: comment.content,
-    createdAt: comment.createdAt,
-    author: toUserSummaryDTO(comment.author),
-  };
 }

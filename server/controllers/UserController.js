@@ -10,12 +10,12 @@ import {
   parseBoolean,
   parseEnumList,
   parseEnumValue,
+  validateLength,
 } from '../utils/ValidationUtils.js';
 
 // Integrity constraint "Regex nomi": letters (accented ones included), apostrophes and spaces
 const NAME_REGEX = /^[\p{L}\p{M}' ]+$/u;
-const NAME_MIN_LENGTH = 2;
-const NAME_MAX_LENGTH = 30;
+const NAME_LENGTH = { min: 2, max: 30 };
 
 // Integrity constraint "Regex password": at least 8 characters, one uppercase, one lowercase, one digit
 const PASSWORD_REGEX = /^(?=.*\p{Ll})(?=.*\p{Lu})(?=.*\d).{8,}$/u;
@@ -180,9 +180,7 @@ export class UserController {
 /* ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
 
 function validateName(value, fieldName) {
-  if (value.length < NAME_MIN_LENGTH || value.length > NAME_MAX_LENGTH) {
-    throw { status: 400, message: `The ${fieldName} must be between ${NAME_MIN_LENGTH} and ${NAME_MAX_LENGTH} characters` };
-  }
+  validateLength(value, fieldName, NAME_LENGTH);
   if (!NAME_REGEX.test(value)) {
     throw { status: 400, message: `The ${fieldName} can only contain letters, apostrophes and spaces` };
   }

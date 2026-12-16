@@ -15,6 +15,14 @@ export function normalizeText(value) {
   return typeof value === 'string' ? value.trim() : undefined;
 }
 
+// Returns the value itself, so it can be used inline when building an object
+export function validateLength(value, fieldName, { min, max }) {
+  if (value.length < min || value.length > max) {
+    throw { status: 400, message: `The ${fieldName} must be between ${min} and ${max} characters` };
+  }
+  return value;
+}
+
 // Query parameters are strings: accepts only "true" or "false"
 export function parseBoolean(value, fieldName) {
   if (!hasValue(value)) return undefined;
