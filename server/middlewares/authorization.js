@@ -1,7 +1,8 @@
-import { isTokenValid } from '../utils/JwtUtils.js';
+import { User } from '../data/Database.js';
+import { verifyToken } from '../utils/JwtUtils.js';
 
 
-export function authenticateToken(req, res, next) {
+export async function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
   const token = authHeader?.split(' ')[1];
 
@@ -9,13 +10,24 @@ export function authenticateToken(req, res, next) {
     return next({ status: 401, message: 'Unauthorized' });
   }
 
-  isTokenValid(token, (err, user) => {
-    if (err) {
+  let payload;
+  try {
+    payload = verifyToken(token);
+  } catch {
+    return next({ status: 401, message: 'Unauthorized' });
+  }
+
+  try {
+    const user = await User.findByPk(payload.sub, { attributes: ['id', 'role', 'active'] });
+    if (!user?.active) {
       return next({ status: 401, message: 'Unauthorized' });
     }
-    req.user = user;
+
+    req.user = { sub: user.id, role: user.role };
     next();
-  });
+  } catch (err) {
+    next(err); 
+  }
 }
 
 /**
